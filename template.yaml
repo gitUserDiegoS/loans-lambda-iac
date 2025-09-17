@@ -1,0 +1,61 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Lambda de notificaciones que escucha SQS y publica en SNS
+
+Globals:
+  Function:
+    Timeout: 10
+    Runtime: nodejs20.x
+
+Resources:
+  LoanStatusTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: loan-notifier-sns
+
+  LoanStatusQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: loan-notifier-sqs
+
+  LoanStatusFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: notifier-function
+      Handler: app.handler
+      CodeUri: src/
+      Policies:
+        - SNSPublishMessagePolicy:
+            TopicName: !Ref LoanStatusTopic            
+        - SQSPollerPolicy:
+            QueueName: !Ref LoanStatusQueue
+        - Statement:
+            Effect: Allow
+            Action:
+              - logs:CreateLogGroup
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource: "*"
+        - Statement:
+            Effect: Allow
+            Action:
+              - sns:Publish
+            Resource:
+              - !Ref LoanStatusTopic
+      Environment:
+        Variables:
+          TOPIC_ARN: !Ref LoanStatusTopic
+      Events:
+        SQSTrigger:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt LoanStatusQueue.Arn
+            BatchSize: 1
+
+Outputs:
+  TopicArn:
+    Description: ARN del topic SNS
+    Value: !Ref LoanStatusTopic
+  QueueUrl:
+    Description: URL de la cola SQS
+    Value: !Ref LoanStatusQueue
